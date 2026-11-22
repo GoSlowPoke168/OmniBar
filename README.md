@@ -1,8 +1,8 @@
 # OmniBar
 
-[![Chrome Web Store](https://img.shields.io/chrome-web-store/v/pigeneimhekkndakmhhdmindmcogipjh?style=for-the-badge&logo=googlechrome&logoColor=white&label=Chrome%20Web%20Store)](https://chromewebstore.google.com/detail/omnibar/pigeneimhekkndakmhhdmindmcogipjh) [![Manifest V3](https://img.shields.io/badge/Manifest-V3-4285F4?style=for-the-badge)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3) [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue?style=for-the-badge)](LICENSE) [![GitHub stars](https://img.shields.io/github/stars/GoSlowPoke168/OmniBar?style=for-the-badge&logo=github)](https://github.com/GoSlowPoke168/OmniBar/stargazers)
-
 ![OmniBar — Your favorite web apps, right beside your work](docs/store/marquee-1400x560.png)
+
+[![Chrome Web Store](https://img.shields.io/chrome-web-store/v/pigeneimhekkndakmhhdmindmcogipjh?style=for-the-badge&logo=googlechrome&logoColor=white&label=Chrome%20Web%20Store)](https://chromewebstore.google.com/detail/omnibar/pigeneimhekkndakmhhdmindmcogipjh) [![Manifest V3](https://img.shields.io/badge/Manifest-V3-4285F4?style=for-the-badge)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3) [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue?style=for-the-badge)](LICENSE) [![GitHub stars](https://img.shields.io/github/stars/GoSlowPoke168/OmniBar?style=for-the-badge&logo=github)](https://github.com/GoSlowPoke168/OmniBar/stargazers)
 
 [<img src="docs/store/chrome-web-store-badge.png" alt="Available in the Chrome Web Store" height="58">](https://chromewebstore.google.com/detail/omnibar/pigeneimhekkndakmhhdmindmcogipjh)
 
