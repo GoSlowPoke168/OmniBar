@@ -29,6 +29,7 @@
     hideTip();
     if (editMode) toggleEditMode();
     if (panelOpen) closePanel();
+    dropPreload();
     __stub.setActiveTab({ ...wiki });
   }
   async function openFirst() { appIcon(0).click(); await sleep(60); }
@@ -72,7 +73,7 @@
   });
   uiCheck('headerButtonsOrder', () => {
     const ids = [...document.querySelectorAll('#panel-header-btns button')].map(b => b.id);
-    assert(ids.join() === 'hdr-copyurl,hdr-desktop,hdr-newtab,hdr-window,hdr-refresh,hdr-close', ids.join());
+    assert(ids.join() === 'hdr-back,hdr-forward,hdr-history,hdr-copyurl,hdr-desktop,hdr-newtab,hdr-window,hdr-refresh,hdr-close', ids.join());
     ids.forEach(id => assert(document.querySelector(`#${id} svg use`), `${id} has no icon`));
   });
   uiCheck('gearIsGear', () => assert(q('#btn-settings use').getAttribute('href') === '#i-gear', 'gear icon wrong'));
@@ -211,6 +212,161 @@
     await sleep(100);
     assert($frame.contentDocument?.querySelector('textarea'), 'the selected app did not load');
     assert(visible($frame) && !visible(q('#load-spinner')), 'loaded app is still covered');
+  });
+  async function withClaude(fn) {
+    const claude = { id: 'claude-ai', name: 'Claude', url: 'https://claude.ai/new' };
+    const saved = apps;
+    apps = [...apps, claude];
+    try { await fn(claude); } finally { if (panelOpen) closePanel(); apps = saved; renderStrip(); }
+  }
+  uiCheck('historyHiddenForOtherApps', async () => {
+    await openFirst();
+    assert(!visible(q('#hdr-history')), 'history button shown for a non-Claude app');
+  });
+  uiCheck('historyShownForClaude', () => withClaude(async claude => {
+    openApp(claude);
+    const btn = q('#hdr-history');
+    assert(visible(btn), 'history button hidden for Claude');
+    const a = btn.getBoundingClientRect(), b = q('#hdr-refresh').getBoundingClientRect();
+    assert(a.width === b.width && a.height === b.height, `size ${a.width}x${a.height} vs ${b.width}x${b.height}`);
+    assert(btn.querySelector('use').getAttribute('href') === '#i-history', 'history icon wrong');
+    showTip(btn);
+    assert(q('#tooltip').textContent === 'Chat history', `tooltip "${q('#tooltip').textContent}"`);
+    hideTip();
+    appIcon(1).click();
+    assert(!visible(btn), 'history button still shown after switching apps');
+  }));
+  uiCheck('historyLoadsRecents', () => withClaude(async claude => {
+    openApp(claude);
+    const frame = $frame;
+    q('#hdr-history').click();
+    assert($frame === frame, 'history replaced the frame, so Back could not return to the chat');
+    assert($frame.getAttribute('src') === 'https://claude.ai/recents', `frame src ${$frame.getAttribute('src')}`);
+    assert(activeId === claude.id && claude.url === 'https://claude.ai/new', 'history changed the app');
+    assert(visible(q('#load-spinner')), 'no spinner while recents loads');
+    q('#hdr-refresh').click();
+    assert($frame.getAttribute('src') === claude.url, 'refresh did not return to the app address');
+  }));
+  const navState = (canGoBack, canGoForward) => window.dispatchEvent(new MessageEvent('message',
+    { data: { type: 'omnibar-nav-state', canGoBack, canGoForward }, source: $frame.contentWindow }));
+  uiCheck('navDisabledOnOpen', async () => {
+    await openFirst();
+    assert(q('#hdr-back').disabled && q('#hdr-forward').disabled, 'back/forward enabled before the app reported any history');
+    assert(q('#hdr-back use').getAttribute('href') === '#i-arrow-left' && q('#hdr-forward use').getAttribute('href') === '#i-arrow-right', 'arrow icons wrong');
+  });
+  uiCheck('navFollowsFrameState', async () => {
+    await openFirst();
+    navState(true, false);
+    assert(!q('#hdr-back').disabled && q('#hdr-forward').disabled, 'state not applied');
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'omnibar-nav-state', canGoBack: false, canGoForward: true }, source: window }));
+    assert(!q('#hdr-back').disabled, 'state from another window was applied');
+    appIcon(1).click();
+    assert(q('#hdr-back').disabled && q('#hdr-forward').disabled, 'state kept after switching apps');
+  });
+  uiCheck('navClickMessagesFrame', async () => {
+    await openFirst();
+    await sleep(150);
+    const got = [];
+    $frame.contentWindow.addEventListener('message', e => got.push(e.data));
+    navState(true, true);
+    q('#hdr-back').click();
+    q('#hdr-forward').click();
+    await sleep(30);
+    assert(got.map(d => `${d.type}:${d.dir}`).join() === 'omnibar-nav:back,omnibar-nav:forward', JSON.stringify(got));
+  });
+  uiCheck('headerFitsWithNav', () => withClaude(async claude => {
+    openApp(claude);
+    const h = q('#panel-header');
+    assert(h.scrollWidth <= h.clientWidth + 1, `header overflows: ${h.scrollWidth} > ${h.clientWidth}`);
+    const btns = q('#panel-header-btns').getBoundingClientRect();
+    assert(btns.right <= h.getBoundingClientRect().right, 'header buttons pushed out');
+    const info = q('#panel-header-info');
+    assert(!visible(info) || info.getBoundingClientRect().width >= 60, `app name squeezed to ${info.getBoundingClientRect().width}px`);
+  }));
+  const chatBox = (present, source = $frame.contentWindow) => window.dispatchEvent(new MessageEvent('message',
+    { data: { type: 'omnibar-chat-box', present }, source }));
+  uiCheck('pageToolsFollowChatBox', () => withClaude(async claude => {
+    delete chatBoxes[claude.id];
+    openApp(claude);
+    assert(!visible(q('#action-bar')), 'page tools shown before the page reported a chat box');
+    chatBox(true, window);
+    assert(!visible(q('#action-bar')), 'report from another window was applied');
+    chatBox(true);
+    assert(visible(q('#action-bar')), 'page tools hidden after a chat box was reported');
+    appIcon(0).click();
+    openApp(claude);
+    assert(visible(q('#action-bar')), 'chat box not remembered for the app');
+    chatBox(false);
+    assert(!visible(q('#action-bar')), 'page tools still shown after the chat box went away');
+    assert(__stub.session.chatBoxes[claude.id] === false, 'not saved for the session');
+    delete chatBoxes[claude.id];
+  }));
+  uiCheck('pageToolsGiveFrameTheSpace', () => withClaude(async claude => {
+    delete chatBoxes[claude.id];
+    openApp(claude);
+    const wrap = q('#frame-wrap').getBoundingClientRect(), panel = q('#content-panel').getBoundingClientRect();
+    assert(Math.abs(wrap.bottom - panel.bottom) <= 1, `frame ends ${panel.bottom - wrap.bottom}px above the panel bottom`);
+    delete chatBoxes[claude.id];
+  }));
+  uiCheck('revealWhenFrameReady', () => withClaude(async claude => {
+    openApp(claude);
+    assert($frame.classList.contains('loading'), 'frame not marked as loading');
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'omnibar-frame-ready' }, source: window }));
+    assert($frame.classList.contains('loading'), 'ready from another window revealed the app');
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'omnibar-frame-ready' }, source: $frame.contentWindow }));
+    assert(!$frame.classList.contains('loading') && !visible(q('#load-spinner')), 'app still hidden after its page reported ready');
+  }));
+  // Uses a same-site fake app so the check can listen inside the frame; the button's click path is the same as for Claude.
+  uiCheck('historyUsesInAppSwitchWhenReady', async () => {
+    await openFirst();
+    await sleep(150);
+    const got = [];
+    $frame.contentWindow.addEventListener('message', e => got.push(e.data));
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'omnibar-frame-ready' }, source: $frame.contentWindow }));
+    const src = $frame.getAttribute('src');
+    q('#hdr-history').click();
+    await sleep(30);
+    assert($frame.getAttribute('src') === src, 'reloaded the frame instead of switching inside the app');
+    assert(got.some(d => d.type === 'omnibar-goto' && d.url === 'https://claude.ai/recents'), JSON.stringify(got));
+    assert(!visible(q('#load-spinner')), 'spinner shown for an in-app switch');
+  });
+  const hover = (el, on) => el.dispatchEvent(new PointerEvent(on ? 'pointerenter' : 'pointerleave'));
+  uiCheck('hoverPreloadsApp', async () => {
+    await openFirst();
+    hover(appIcon(1), true);
+    await sleep(80);
+    assert(!q('.preload-frame'), 'preloaded before the hover delay');
+    await sleep(200);
+    const pf = q('.preload-frame');
+    assert(pf && pf.getAttribute('src') === apps[1].url, 'hovered app not preloaded');
+    assert(getComputedStyle(pf).visibility === 'hidden' && pf.getAttribute('aria-hidden') === 'true', 'preload frame visible');
+    hover(appIcon(1), false);
+    await sleep(950);
+    assert(!q('.preload-frame'), 'preload kept after the pointer left');
+  });
+  uiCheck('clickRevealsPreloadInPlace', async () => {
+    await openFirst();
+    hover(appIcon(1), true);
+    await sleep(500);
+    const pf = q('.preload-frame');
+    assert(pf, 'no preload');
+    appIcon(1).click();
+    assert($frame === pf && $frame.id === 'app-frame', 'click loaded a new frame instead of the preloaded one');
+    assert(!q('.preload-frame') && q('#frame-wrap').querySelectorAll('iframe').length === 1, 'extra frames left behind');
+    assert(!$frame.classList.contains('loading') && !visible(q('#load-spinner')), 'preloaded app still behind the spinner');
+    assert(visible($frame) && $frame.contentDocument?.querySelector('textarea'), 'preloaded app not shown');
+  });
+  uiCheck('noPreloadForOpenAppOrEditing', async () => {
+    await openFirst();
+    hover(appIcon(0), true);
+    await sleep(250);
+    assert(!q('.preload-frame'), 'preloaded the app that is already open');
+    hover(appIcon(0), false);
+    toggleEditMode();
+    hover(appIcon(2), true);
+    await sleep(250);
+    assert(!q('.preload-frame'), 'preloaded while editing');
+    hover(appIcon(2), false);
   });
   uiCheck('signinPanelIcon', async () => {
     await openFirst();
@@ -509,6 +665,16 @@
     __stub.created.length = 0;
     link.click();
     assert(__stub.created[0] === 'https://github.com/GoSlowPoke168/OmniBar/blob/main/PRIVACY.md', `opened ${__stub.created[0]}`);
+  });
+  uiCheck('bugLinkInSettings', () => {
+    q('#btn-settings').click();
+    const link = q('#settings-bug');
+    assert(link && link.textContent === 'Report a bug', 'no bug link');
+    const footer = q('.settings-footer').getBoundingClientRect(), r = link.getBoundingClientRect();
+    assert(r.right <= footer.right + 1, 'bug link overflows the footer');
+    __stub.created.length = 0;
+    link.click();
+    assert(__stub.created[0] === 'https://github.com/GoSlowPoke168/OmniBar/issues', `opened ${__stub.created[0]}`);
   });
 
   // Task 8

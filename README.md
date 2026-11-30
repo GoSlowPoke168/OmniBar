@@ -15,11 +15,13 @@ https://github.com/user-attachments/assets/425baec1-02f0-4161-9ef3-0ae854397c3e
 ## Features
 
 - **App dock.** Add, edit, remove, and reorder web apps. Icons slide into place as you drag. Open apps in the sidebar, a new tab, or a separate side window.
-- **Page actions.** **Summarize page** sends a prompt with the current tab’s URL to a compatible chat app. **Ask about page** fills in the page URL so you can add your question before sending. OmniBar asks before reading the current tab and shows which page it will use.
+- **Fast switching.** Resting the pointer on an icon starts loading that app, and apps appear as soon as they're ready. Back and forward buttons move through the pages you visit in the sidebar.
+- **Page actions.** **Summarize page** sends a prompt with the current tab’s URL to a compatible chat app. **Ask about page** fills in the page URL so you can add your question before sending. They appear only when the open app has a chat box. OmniBar asks before reading the current tab and shows which page it will use.
 - **Default page and loading indicator.** Open a chosen app automatically with the sidebar. The app strip and controls are available while the page loads.
 - **Theme and layout.** Follow the browser theme or choose light or dark mode. Switch between mobile and desktop layouts per app.
 - **Keyboard shortcut.** Press `Alt+Z` to toggle the sidebar, or change the shortcut in your browser.
 - **Sign-in help.** If the embedded app asks you to sign in, OmniBar can open its sign-in page in a separate window.
+- **Claude chat history.** Claude hides its chat list inside the sidebar, so the clock button opens it.
 - **Local settings.** OmniBar saves your app list and preferences on your device. Export or import your app list from Settings.
 
 ## How to Use

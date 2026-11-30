@@ -28,6 +28,8 @@
         { id: 'images', name: 'Google Image Search', url: fake('Images') }
       ]
     },
+    // The fake apps all have a chat box, as if their pages had already reported one this session.
+    session: { chatBoxes: { claude: true, gemini: true, chatgpt: true, grok: true, deepseek: true, images: true } },
     otherWindowTab: { url: 'https://example.com/', title: 'Other window' },
     queries: 0,
     lastFocusedWindow: 1,
@@ -54,6 +56,10 @@
       local: {
         get: keys => Promise.resolve(Object.fromEntries([].concat(keys).filter(k => k in stub.storage).map(k => [k, stub.storage[k]]))),
         set: obj => { Object.assign(stub.storage, obj); return Promise.resolve(); }
+      },
+      session: {
+        get: keys => Promise.resolve(Object.fromEntries([].concat(keys).filter(k => k in stub.session).map(k => [k, stub.session[k]]))),
+        set: obj => { Object.assign(stub.session, obj); return Promise.resolve(); }
       }
     },
     commands: { getAll: cb => both([{ name: 'toggle-sidebar', shortcut: 'Alt+Z' }], cb) },

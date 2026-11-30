@@ -150,6 +150,21 @@ button {
   line-height: 1.5;
 }
 
+/* On narrow sidebars the links move under the version together, rather than leaving a stray "·". */
+.footer-links {
+  white-space: nowrap;
+}
+
+@media (max-width: 399px) {
+  .footer-sep {
+    display: none;
+  }
+
+  .footer-links {
+    display: block;
+  }
+}
+
 .link {
   color: var(--accent);
   font-size: 12.5px;
@@ -293,6 +308,7 @@ button {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
+  container-type: inline-size;
 }
 
 #panel-header-info {
@@ -301,6 +317,13 @@ button {
   display: flex;
   flex-direction: column;
   gap: 1px;
+}
+
+/* Too narrow for a readable name beside the buttons: the strip's highlight already shows the open app. */
+@container (max-width: 339px) {
+  #panel-header-info {
+    display: none;
+  }
 }
 
 #panel-app-name {
@@ -345,6 +368,7 @@ button {
   align-items: center;
   gap: 1px;
   flex-shrink: 0;
+  margin-left: auto;
 }
 
 .hdr-btn {
@@ -366,6 +390,11 @@ button {
 
 .hdr-btn:active {
   transform: scale(.94);
+}
+
+.hdr-btn:disabled {
+  opacity: .4;
+  pointer-events: none;
 }
 
 .hdr-btn.active {
@@ -414,6 +443,16 @@ button {
   border: none;
   color-scheme: light dark;
   background: Canvas;
+}
+
+.preload-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: none;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 #app-frame.desktop {
@@ -960,6 +999,7 @@ button {
   border: 1px solid var(--border);
   background-color: var(--surface);
   font-size: 13.5px;
+  font-weight: 500;
   text-align: left;
   transition: background-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
 }

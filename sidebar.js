@@ -24,6 +24,8 @@ let loadTimer = null;
 let spinnerTimer = null;
 let windowId = null;
 let pageAccess; // true / false once the user answers the page-access notice; undefined until then
+let frameReady = false; // the current frame's page has reported in (frame-bridge.js is running there)
+let chatBoxes = {}; // app id -> whether its page last reported a chat box (frame-bridge.js), kept for this browser session
 
 // DOM refs
 const $ = id => document.getElementById(id);
@@ -69,6 +71,7 @@ async function init() {
   defaultAppId = stored.defaultAppId ?? null;
   iconCache = stored.icons ?? {};
   pageAccess = stored.pageAccess;
+  chatBoxes = (await chrome.storage.session.get('chatBoxes')).chatBoxes ?? {};
   syncDefaultAppId();
   renderStrip();
   bindListeners();
@@ -244,6 +247,8 @@ function renderStrip() {
       toggleApp(app);
     };
     el.addEventListener('click', activate);
+    el.addEventListener('pointerenter', () => schedulePreload(app));
+    el.addEventListener('pointerleave', () => cancelPreload(app));
     el.addEventListener('keydown', e => { if (e.key === 'Enter') activate(); });
     el.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); showCtxMenu(e, app); });
     el.addEventListener('dragstart', e => onDragStart(e, i));
@@ -267,7 +272,76 @@ function hideSpinner() {
   $frame.classList.remove('loading');
 }
 
-function openApp(app, { startup = false } = {}) {
+// Hovering an app icon starts loading it in a hidden frame, so a click shows it without starting from scratch.
+// Only one app is preloaded at a time, and it is dropped shortly after the pointer leaves.
+const PRELOAD_DELAY = 150;
+const PRELOAD_KEEP = 800;
+let preload = null; // { app, frame, loaded }
+let preloadTimer = null;
+
+function schedulePreload(app) {
+  clearTimeout(preloadTimer);
+  preloadTimer = setTimeout(() => startPreload(app), PRELOAD_DELAY);
+}
+
+function cancelPreload(app) {
+  clearTimeout(preloadTimer);
+  if (preload?.app.id === app.id) preloadTimer = setTimeout(dropPreload, PRELOAD_KEEP);
+}
+
+function startPreload(app) {
+  if (editMode || (panelOpen && app.id === activeId) || preload?.app.id === app.id) return;
+  dropPreload();
+  const frame = $frame.cloneNode(false);
+  frame.removeAttribute('id');
+  frame.removeAttribute('style');
+  frame.className = 'preload-frame';
+  frame.setAttribute('aria-hidden', 'true');
+  frame.tabIndex = -1;
+  preload = { app, frame, loaded: false };
+  frame.onload = () => { if (preload?.frame === frame) preload.loaded = true; };
+  frame.src = app.url;
+  $frameWrap.append(frame);
+}
+
+function dropPreload() {
+  clearTimeout(preloadTimer);
+  preload?.frame.remove();
+  preload = null;
+}
+
+function takePreload(app, url) {
+  if (preload?.app.id !== app.id || url !== app.url) return null;
+  const pre = preload;
+  preload = null;
+  clearTimeout(preloadTimer);
+  pre.frame.removeAttribute('aria-hidden');
+  pre.frame.removeAttribute('tabindex');
+  return pre;
+}
+
+// Summarize/Ask only make sense where there's a chat box to type into; hidden until the page reports one.
+function showPageTools(show) {
+  $('action-bar').classList.toggle('hidden', !show);
+}
+
+// Back/forward are enabled from the frame's own report (frame-bridge.js), since its history isn't readable here.
+function setNavState(canGoBack, canGoForward) {
+  $('hdr-back').disabled = !canGoBack;
+  $('hdr-forward').disabled = !canGoForward;
+}
+
+// Navigates inside the current frame, so the page it leaves stays in that frame's back history.
+function navigateFrame(url) {
+  frameReady = false;
+  clearTimeout(spinnerTimer);
+  $frame.classList.add('loading');
+  $spinner.classList.remove('hidden');
+  $frame.onload = () => { $frame.onload = null; hideSpinner(); };
+  $frame.src = url;
+}
+
+function openApp(app, { startup = false, url = app.url } = {}) {
   const immediateSpinner = panelOpen || startup;
   activeId = app.id;
   panelOpen = true;
@@ -277,6 +351,10 @@ function openApp(app, { startup = false } = {}) {
   document.title = app.name;
   $panelName.textContent = app.name;
   $panelUrlText.textContent = hostOf(app.url);
+  $('hdr-history').classList.toggle('hidden', hostOf(app.url) !== 'claude.ai');
+  setNavState(false, false);
+  frameReady = false;
+  showPageTools(!!chatBoxes[app.id]);
   $panelHeader.classList.remove('hidden');
   applyViewMode();
   refreshPageContext();
@@ -294,16 +372,30 @@ function openApp(app, { startup = false } = {}) {
   const loadAppFrame = () => {
     if (!panelOpen || $frame !== previousFrame) return;
 
-    // A new frame reloads even the same URL without navigating through about:blank.
     previousFrame.onload = null;
-    $frame = previousFrame.cloneNode(false);
+    const pre = takePreload(app, url);
+    if (pre) {
+      // Reveal the hovered frame in place: moving an iframe in the DOM would reload it.
+      $frame = pre.frame;
+      $frame.onload = null;
+      $frame.className = previousFrame.className;
+      $frame.setAttribute('style', previousFrame.getAttribute('style') ?? '');
+      $frame.id = 'app-frame';
+      previousFrame.remove();
+      // Its page reported in while hidden; ask it to repeat that now that it's the visible frame.
+      $frame.contentWindow.postMessage({ type: 'omnibar-report' }, '*');
+      if (pre.loaded) hideSpinner();
+    } else {
+      // A new frame reloads even the same URL without navigating through about:blank.
+      $frame = previousFrame.cloneNode(false);
+      $frame.src = url;
+      previousFrame.replaceWith($frame);
+    }
     $frame.onload = () => {
       $frame.onload = null;
       hideSpinner();
       clearTimeout(loadTimer);
     };
-    $frame.src = app.url;
-    previousFrame.replaceWith($frame);
 
     // Blocked-site detection: if still loading after 8s, check if it actually loaded.
     loadTimer = setTimeout(() => {
@@ -747,6 +839,20 @@ function bindListeners() {
       hideSpinner();
       $signin.classList.remove('hidden');
     }
+    if (e.data?.type === 'omnibar-frame-ready') {
+      frameReady = true;
+      if ($frame.classList.contains('loading')) {
+        clearTimeout(loadTimer);
+        hideSpinner();
+      }
+    }
+    if (e.data?.type === 'omnibar-nav-state') setNavState(!!e.data.canGoBack, !!e.data.canGoForward);
+    if (e.data?.type === 'omnibar-chat-box') {
+      const a = activeApp(); if (!a) return;
+      chatBoxes[a.id] = !!e.data.present;
+      chrome.storage.session.set({ chatBoxes });
+      showPageTools(chatBoxes[a.id]);
+    }
     if (e.data?.type === 'omnibar-insert-result') {
       clearTimeout(insertTimer);
       if (!e.data.ok) showToast("Couldn't find the chat box in this app.", 'error');
@@ -801,6 +907,15 @@ function bindListeners() {
   window.addEventListener('resize', applyViewMode);
 
   $('hdr-refresh').addEventListener('click', () => { const a = activeApp(); if (a) openApp(a); });
+  // Claude hides its conversation list when framed; /recents is the full list page.
+  $('hdr-history').addEventListener('click', () => {
+    if (!activeApp()) return;
+    const url = 'https://claude.ai/recents';
+    if (frameReady) $frame.contentWindow.postMessage({ type: 'omnibar-goto', url }, '*');
+    else navigateFrame(url);
+  });
+  $('hdr-back').addEventListener('click', () => $frame.contentWindow?.postMessage({ type: 'omnibar-nav', dir: 'back' }, '*'));
+  $('hdr-forward').addEventListener('click', () => $frame.contentWindow?.postMessage({ type: 'omnibar-nav', dir: 'forward' }, '*'));
 
   // URL chip — click to copy the app's full address
   const $urlChip = $('panel-app-url');
@@ -894,6 +1009,10 @@ function bindListeners() {
   $('settings-privacy').addEventListener('click', e => {
     e.preventDefault();
     openInTab('https://github.com/GoSlowPoke168/OmniBar/blob/main/PRIVACY.md');
+  });
+  $('settings-bug').addEventListener('click', e => {
+    e.preventDefault();
+    openInTab('https://github.com/GoSlowPoke168/OmniBar/issues');
   });
 
   $('settings-shortcut-open').addEventListener('click', e => {
