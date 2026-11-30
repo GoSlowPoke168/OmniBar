@@ -40,9 +40,11 @@ https://github.com/user-attachments/assets/425baec1-02f0-4161-9ef3-0ae854397c3e
 | **Microsoft Edge** | ![Edge Supported](https://img.shields.io/badge/Supported-success?style=flat-square) |
 | **Brave** | ![Brave Supported](https://img.shields.io/badge/Supported-success?style=flat-square&logo=brave&logoColor=white) |
 | **Opera / Opera GX** | ![Opera Supported](https://img.shields.io/badge/Supported-success?style=flat-square&logo=opera&logoColor=white) |
-| **Mozilla Firefox** | ![Firefox Planned](https://img.shields.io/badge/Planned-orange?style=flat-square&logo=firefox&logoColor=white) |
+| **Mozilla Firefox** | ![Firefox Supported](https://img.shields.io/badge/Supported-success?style=flat-square&logo=firefox&logoColor=white) |
 
-*Note: This extension relies on the Manifest V3 `sidePanel` API. Browsers lacking support for this specific API (like Mozilla Firefox) cannot run the extension currently, though Firefox support is planned for the future.*
+### Firefox
+
+Firefox has no `sidePanel` API, so its edition lives in `firefox/` and reuses the shared dock. Run `python3 firefox/build.py`, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and pick `dist/omnibar-firefox.zip`. Apps open as native sidebar pages in place of the dock; the toolbar button or `Alt+Z` brings the dock back.
 
 ## Installation
 

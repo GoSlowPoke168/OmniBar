@@ -3,7 +3,7 @@
 ───────────────────────────────────────────── */
 
 const DEFAULT_APPS = [
-  { id: uid(), name: 'Claude', url: 'https://claude.ai/new' },
+  { id: uid(), name: 'Claude', url: 'https://claude.ai/recents' },
   { id: uid(), name: 'Gemini', url: 'https://gemini.google.com' },
   { id: uid(), name: 'ChatGPT', url: 'https://chatgpt.com' },
   { id: uid(), name: 'Grok', url: 'https://grok.com' },
